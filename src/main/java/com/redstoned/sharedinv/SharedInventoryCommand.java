@@ -7,16 +7,18 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.GameProfileArgument;
+import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -27,9 +29,10 @@ import net.minecraft.server.players.NameAndId;
 import static net.minecraft.commands.Commands.*;
 
 public class SharedInventoryCommand {
-	public static SuggestionProvider<CommandSourceStack> inventories_provider = (context, builder) -> {
-		return SharedSuggestionProvider.suggest(SharedInventoryMod.inventories.keySet().toArray(String[]::new), builder);
-	};
+	public static SuggestionProvider<CommandSourceStack> inventories_provider = SuggestionProviders.serverOnly(
+		(server, context, builder) ->
+			SuggestionContext.suggest(SharedInventoryMod.inventories.keySet(), builder)
+	);
 
 	
 
@@ -37,7 +40,7 @@ public class SharedInventoryCommand {
 		CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
 			dispatcher.register(
 				literal("sharedinv")
-				.requires(Commands.hasPermission(Commands.LEVEL_MODERATORS))
+				.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_MODERATORS))
 				.then(literal("help")
 				.executes(context -> {
 					context.getSource().sendSuccess(() -> {
@@ -50,19 +53,19 @@ public class SharedInventoryCommand {
 					return 1;
 				}))
 				.then(literal("group")
-				.then(literal("add").then(argument("name", StringArgumentType.word())
+				.then(literal("add").then(argument("name", StringArgument.word())
 				.executes(SharedInventoryCommand::executeAdd))
 				)
-				.then(literal("remove").then(argument("inventory", StringArgumentType.word()).suggests(inventories_provider)
+				.then(literal("remove").then(argument("inventory", StringArgument.word()).suggests(inventories_provider)
 				.executes(SharedInventoryCommand::executeRemove))
 				)
 				.then(literal("list")
 				.executes(SharedInventoryCommand::executeListInventories)
-				.then(argument("inventory", StringArgumentType.string()).suggests(inventories_provider)
+				.then(argument("inventory", StringArgument.string()).suggests(inventories_provider)
 				.executes(SharedInventoryCommand::executeListInventoryPlayers))
 				))
 				.then(literal("join")
-				.then(argument("inventory", StringArgumentType.string()).suggests(inventories_provider)
+				.then(argument("inventory", StringArgument.string()).suggests(inventories_provider)
 				.executes(SharedInventoryCommand::executeJoinSelf)
 				.then(argument("player", GameProfileArgument.gameProfile())
 				.executes(SharedInventoryCommand::executeJoinPlayers)))
@@ -73,7 +76,7 @@ public class SharedInventoryCommand {
 				)
 				.then(literal("default")
 					.then(literal("set")
-					.then(argument("inventory", StringArgumentType.string()).suggests(inventories_provider)
+					.then(argument("inventory", StringArgument.string()).suggests(inventories_provider)
 					.executes(SharedInventoryCommand::executeDefaultSet))
 					)
 					.then(literal("get")
@@ -88,7 +91,7 @@ public class SharedInventoryCommand {
 	}
 
 	public static int executeAdd(CommandContext<CommandSourceStack> context) {
-		String inv_name = StringArgumentType.getString(context, "name");
+		String inv_name = StringArgument.getString(context, "name");
 		if (SharedInventoryMod.inventories.get(inv_name) != null) {
 			context.getSource().sendFailure(Component.literal("An inventory with that name already exists!"));
 			return 0;
@@ -105,7 +108,7 @@ public class SharedInventoryCommand {
 	}
 
 	public static int executeRemove(CommandContext<CommandSourceStack> context) {
-		String inv_name = StringArgumentType.getString(context, "inventory");
+		String inv_name = StringArgument.getString(context, "inventory");
 		SharedInventory inv = SharedInventoryMod.inventories.get(inv_name);
 		if (inv == null) {
 			context.getSource().sendFailure(Component.literal(String.format("Unknown inventory '%s'", inv_name)));
@@ -129,7 +132,7 @@ public class SharedInventoryCommand {
 	}
 
 	public static int executeJoinSelf(CommandContext<CommandSourceStack> context) {
-		String inv_name = StringArgumentType.getString(context, "inventory");
+		String inv_name = StringArgument.getString(context, "inventory");
 		SharedInventory inv = SharedInventoryMod.inventories.get(inv_name);
 		if (inv == null) {
 			context.getSource().sendFailure(Component.literal(String.format("Unknown inventory '%s'", inv_name)));
@@ -149,7 +152,7 @@ public class SharedInventoryCommand {
 	}
 
 	public static int executeJoinPlayers(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
-		String inv_name = StringArgumentType.getString(context, "inventory");
+		String inv_name = StringArgument.getString(context, "inventory");
 		SharedInventory inv = SharedInventoryMod.inventories.get(inv_name);
 		if (inv == null) {
 			context.getSource().sendFailure(Component.literal(String.format("Unknown inventory '%s'", inv_name)));
@@ -211,7 +214,7 @@ public class SharedInventoryCommand {
 	}
 
 	public static int executeListInventoryPlayers(CommandContext<CommandSourceStack> context) {
-		String inv_name = StringArgumentType.getString(context, "inventory");
+		String inv_name = StringArgument.getString(context, "inventory");
 		SharedInventory inv = SharedInventoryMod.inventories.get(inv_name);
 		if (inv == null) {
 			context.getSource().sendFailure(Component.literal(String.format("Unknown inventory '%s'", inv_name)));
@@ -242,7 +245,7 @@ public class SharedInventoryCommand {
 	}
 
 	public static int executeDefaultSet(CommandContext<CommandSourceStack> context) {
-		String inv_name = StringArgumentType.getString(context, "inventory");
+		String inv_name = StringArgument.getString(context, "inventory");
 		SharedInventory inv = SharedInventoryMod.inventories.get(inv_name);
 		if (inv == null) {
 			context.getSource().sendFailure(Component.literal(String.format("Unknown inventory '%s'", inv_name)));
